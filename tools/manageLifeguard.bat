@@ -82,20 +82,21 @@ echo ---------------------------------------------------
 echo Stopping and disabling Lifeguard protection...
 echo ---------------------------------------------------
 
-:: 1. Force end the currently running task instance
-schtasks /end /tn "Lifeguard_Guardian"
-if %errorLevel% equ 0 (
-    echo [+] Successfully stopped the active task instance.
-) else (
-    echo [-] Task might not be running or could not be found.
-)
-
-:: 2. Disable the task to prevent it from auto-starting again
+:: 1. Disable the task first, so the 5-minute trigger cannot restart Lifeguard in between
 schtasks /change /tn "Lifeguard_Guardian" /disable
 if %errorLevel% equ 0 (
     echo [+] Successfully disabled the task scheduler. Protection PAUSED.
 ) else (
     echo [X] Failed to disable the task. Please check the task name.
+)
+
+:: 2. Stop Lifeguard only. Do NOT use "schtasks /end" or "taskkill /t":
+::    both also close the MT4 / HaNodeClient that Lifeguard started
+taskkill /f /im Lifeguard.exe
+if %errorLevel% equ 0 (
+    echo [+] Successfully stopped Lifeguard. MT4 keeps running.
+) else (
+    echo [-] Lifeguard might not be running, or could not be stopped.
 )
 
 echo.

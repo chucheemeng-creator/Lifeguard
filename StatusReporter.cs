@@ -39,6 +39,6 @@ public sealed class StatusReporter(MonitorState state, ILogger<StatusReporter> l
 
     private string BuildTitle(DateTime now)
     {
-        return $"Lifeguard: {state.GetStatusText(now)} | Time: {now:HH:mm:ss}";
+        return $"Lifeguard: {state.GetStatusText()} | Time: {now:HH:mm:ss}";
     }
 }

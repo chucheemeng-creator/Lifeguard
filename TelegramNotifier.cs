@@ -50,7 +50,7 @@ public sealed partial class TelegramNotifier(
         return s is "amp" or "lt" or "gt" or "quot";
     }
 
-    private const string TruncateSuffix = "\n\n…（消息过长已截断）";
+    private const string TruncateSuffix = "\n\n…（訊息過長已截斷）";
 
     // 預留給補上的結尾標籤(例如 </b></i>)
     private const int ClosingTagReserve = 32;
@@ -178,11 +178,11 @@ public sealed partial class TelegramNotifier(
         }
 
         string url =
-            $"https://api.telegram.org/bot{config.TelegramBotToken}/sendMessage";
+            $"https://api.telegram.org/bot{config.TelegramBotToken.Trim()}/sendMessage";
 
         var payload = new TelegramMessagePayload
         {
-            ChatId = config.TelegramChatId,
+            ChatId = config.TelegramChatId.Trim(),
             Text = finalMessage,
             ParseMode = "HTML"
         };

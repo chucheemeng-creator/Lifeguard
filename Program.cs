@@ -124,6 +124,13 @@ try
     // .env 放在 config.json 之後加入:同名設定以 .env 為準(例如 TelegramBotToken)。
     // .env 不支援熱重載;修改後需重新啟動 Lifeguard。
     string envPath = Path.Combine(AppContext.BaseDirectory, ".env");
+    // config.json 解析失敗時留下紀錄。刻意不設 ctx.Ignore:
+    // 熱重載時不忽略,IOptionsMonitor 就不會重新綁定,繼續使用舊設定;
+    // 若設成忽略,會用「空白設定」重新綁定,所有監控都會停掉。啟動時則照常失敗結束。
+    builder.Configuration.SetFileLoadExceptionHandler(ctx =>
+        Log.Error("config.json could not be loaded (a running Lifeguard keeps the previous settings): {Reason}",
+            ctx.Exception.InnerException?.Message ?? ctx.Exception.Message));
+
     builder.Configuration.SetBasePath(AppContext.BaseDirectory)
                          .AddJsonFile("config.json", optional: false, reloadOnChange: true)
                          .AddInMemoryCollection(Lifeguard.DotEnv.Load(envPath));

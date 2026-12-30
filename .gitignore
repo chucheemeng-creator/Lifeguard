@@ -13,7 +13,6 @@ publish/
 # 執行時產生
 Logs/
 *.log
-/config.json
 
 # 個人備份工具
 archive/

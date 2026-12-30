@@ -22,8 +22,7 @@ public sealed class ConfigReloadSignal : IDisposable
         {
             _logger.LogInformation("🔄 HOT RELOAD: config.json changes applied dynamically.");
 
-            var oldCts = _cts;
-            _cts = new CancellationTokenSource();
+            var oldCts = Interlocked.Exchange(ref _cts, new CancellationTokenSource());
             oldCts.Cancel();
 
             // 刻意不 Dispose oldCts:監控執行緒可能正在 WaitAny 它的 WaitHandle,
