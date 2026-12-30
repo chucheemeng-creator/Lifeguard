@@ -39,9 +39,8 @@ public sealed class ConfigProvider
             {
                 var value = _monitor.CurrentValue;
                 _lastGood = value;
-                if (_lastError is not null)
+                if (Interlocked.Exchange(ref _lastError, null) is not null)
                 {
-                    _lastError = null;
                     _logger.LogInformation("config.json is valid again. Using the new settings.");
                 }
                 return value;
@@ -49,9 +48,8 @@ public sealed class ConfigProvider
             catch (Exception ex)
             {
                 string message = Describe(ex);
-                if (message != _lastError)
+                if (Interlocked.Exchange(ref _lastError, message) != message)
                 {
-                    _lastError = message;
                     _logger.LogError("config.json is invalid, keeping last good settings: {Reason}", message);
                 }
                 return _lastGood;

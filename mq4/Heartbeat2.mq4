@@ -55,6 +55,8 @@ bool HasInvisibleOrEdgeSpace(string text)
 }
 
 // --- Initialization ---
+// Do not print "Initialization failed" here: Lifeguard treats that text in MQL4\Logs
+// as fatal and would restart MT4 again and again for a simple setup mistake.
 int OnInit()
 {
     // EA globals survive a re-initialization (input change, timeframe change), so reset them first
@@ -63,14 +65,14 @@ int OnInit()
     // 1. Check DLL permissions
     if(!IsDllsAllowed())
     {
-        Print("Initialization failed: Please check 'Allow DLL imports' in EA settings.");
+        Print("Heartbeat2 config error: Please check 'Allow DLL imports' in EA settings.");
         return(INIT_FAILED);
     }
 
     // 2. Validate inputs
     if(StringLen(InstanceID) == 0)
     {
-        Print("Initialization failed: InstanceID is empty.");
+        Print("Heartbeat2 config error: InstanceID is empty.");
         return(INIT_PARAMETERS_INCORRECT);
     }
 
@@ -78,14 +80,14 @@ int OnInit()
     // invisible characters (often pasted by accident) would silently never match the config.json key.
     if(StringFind(InstanceID, "\\") >= 0 || HasInvisibleOrEdgeSpace(InstanceID))
     {
-        Print("Initialization failed: InstanceID must not contain '\\', invisible characters, or leading/trailing spaces: '",
+        Print("Heartbeat2 config error: InstanceID must not contain '\\', invisible characters, or leading/trailing spaces: '",
               InstanceID, "'");
         return(INIT_PARAMETERS_INCORRECT);
     }
 
     if(HeartbeatInterval <= 0)
     {
-        Print("Initialization failed: HeartbeatInterval must be greater than 0.");
+        Print("Heartbeat2 config error: HeartbeatInterval must be greater than 0.");
         return(INIT_PARAMETERS_INCORRECT);
     }
 
@@ -107,7 +109,7 @@ int OnInit()
     if(existing != 0)
     {
         CloseHandle(existing);
-        Print("Initialization failed: InstanceID '", InstanceID,
+        Print("Heartbeat2 config error: InstanceID '", InstanceID,
               "' is already used by another EA (another chart or another MT4 terminal). Each MT4 needs a unique InstanceID.");
         return(INIT_PARAMETERS_INCORRECT);
     }
@@ -133,7 +135,7 @@ int OnInit()
     // 6. Start Timer. If it fails there would be no heartbeat and Lifeguard would keep restarting MT4.
     if(!EventSetTimer(HeartbeatInterval))
     {
-        Print("Initialization failed: EventSetTimer failed. MQL Error: ", _LastError);
+        Print("Heartbeat2 config error: EventSetTimer failed. MQL Error: ", _LastError);
         CloseHandle(hEventHandle);
         hEventHandle = 0;
         CloseHandle(hOwnerMutex);

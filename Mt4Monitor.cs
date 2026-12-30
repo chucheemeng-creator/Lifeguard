@@ -103,6 +103,8 @@ public sealed class Mt4Monitor(
             {
                 try
                 {
+                    // 先取重載訊號、再讀設定:讀取期間若又重載,下面的等待會立刻返回,不會漏掉
+                    var reloadToken = reload.Token;
                     var currentConfig = configProvider.Current;
 
                     // 實例被移出設定 → 結束;否則每輪重新讀取 exePath(設定重載後生效)
@@ -123,7 +125,6 @@ public sealed class Mt4Monitor(
                         await RestartWatcherAsync(latestInstance.LogDirectory);
                     }
 
-                    var reloadToken = reload.Token;
                     int waitTimeout = tracker.BeginWait(
                         currentConfig.EffectiveTimeoutMs,
                         currentConfig.EffectiveAlertReminderIntervalMs,

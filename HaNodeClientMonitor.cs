@@ -46,17 +46,19 @@ public sealed class HaNodeClientMonitor(
             {
                 try
                 {
+                    // 先取重載訊號、再讀設定:讀取期間若又重載,下面的等待會立刻返回,不會漏掉
+                    var reloadToken = reload.Token;
                     var currentConfig = configProvider.Current;
                     string? exePath = currentConfig.HaNodeClient?.ExePath;
                     int nodeTimeoutMs = currentConfig.HaNodeClient?.EffectiveHeartbeatTimeoutMs ?? HaNodeClient.DefaultHeartbeatTimeoutMs;
 
-                    if (string.IsNullOrEmpty(exePath))
+                    if (string.IsNullOrWhiteSpace(exePath))
                     {
                         // 未設定(或被移除)→ 停止監控,並清除狀態,避免標題列殘留 "HaNodeClient DOWN"
                         justWokeUp = true;
                         tracker.ResetWhenDisabled();
 
-                        WaitHandle.WaitAny(new[] { token.WaitHandle, reload.Token.WaitHandle });
+                        WaitHandle.WaitAny(new[] { token.WaitHandle, reloadToken.WaitHandle });
                         continue;
                     }
 
@@ -68,7 +70,6 @@ public sealed class HaNodeClientMonitor(
                         justWokeUp = false;
                     }
 
-                    var reloadToken = reload.Token;
                     int waitTimeout = tracker.BeginWait(
                         nodeTimeoutMs,
                         currentConfig.EffectiveAlertReminderIntervalMs,

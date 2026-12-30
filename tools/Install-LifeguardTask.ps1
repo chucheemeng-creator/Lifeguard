@@ -4,7 +4,9 @@
   建立(或覆蓋)Lifeguard 的工作排程器工作:每 5 分鐘檢查一次,沒在執行就啟動。
 
 .NOTES
-  - 必須以系統管理員身分執行(/rl HIGHEST)。
+  - 必須以系統管理員身分執行本腳本。
+  - -RunLevel 是 Lifeguard 的權限層級:HIGHEST(預設,系統管理員)或 LIMITED(一般)。
+    要和 MT4 一致:MT4 若是直接雙擊 Start-MT4_multi.bat 啟動(一般權限),請用 LIMITED。
   - 「只在使用者登入時執行」(/it):Lifeguard 要和 MT4 在同一個 Windows session,
     Local\ 開頭的事件才看得到彼此。
   - 若 Lifeguard 與 MT4 的權限層級(一般 / 系統管理員)不同,Local\ 事件也可能互相看不到,
@@ -13,7 +15,9 @@
 param(
     [string]$TaskName = 'Lifeguard_Guardian',
     [string]$ExePath  = 'C:\MT4\Lifeguard\Lifeguard.exe',
-    [int]$IntervalMinutes = 5
+    [int]$IntervalMinutes = 5,
+    [ValidateSet('HIGHEST', 'LIMITED')]
+    [string]$RunLevel = 'HIGHEST'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,7 +36,7 @@ if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
 
 # 3) 建立工作(/f 覆蓋舊的;/it 只在使用者登入時執行,不需要密碼)
 $user = "$env:USERDOMAIN\$env:USERNAME"
-schtasks /create /tn $TaskName /tr "`"$ExePath`"" /sc minute /mo $IntervalMinutes /ru $user /it /rl HIGHEST /f
+schtasks /create /tn $TaskName /tr "`"$ExePath`"" /sc minute /mo $IntervalMinutes /ru $user /it /rl $RunLevel /f
 if ($LASTEXITCODE -ne 0) { throw "schtasks /create 失敗 (exit code $LASTEXITCODE)" }
 
 # 4) 調整設定(只改 Settings,不動觸發器與執行身分)

@@ -231,6 +231,10 @@ internal sealed class RestartTracker(RestartTarget target, ILogger logger, INoti
     {
         _isDead = false;
         _consecutiveRestartAttempts = 0;
+        // 重新啟用視為全新開始:不沿用停用前的 Flapping 紀錄、立即重試與啟動寬限期
+        _restartTimes.Clear();
+        _retryAfterFailure = false;
+        _awaitFirstHeartbeat = false;
         target.OnAlive();
     }
 

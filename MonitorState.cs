@@ -11,7 +11,8 @@ public sealed class MonitorState
     // 錯誤訊息在標題列的顯示時間
     private static readonly TimeSpan ErrorDisplayDuration = TimeSpan.FromSeconds(60);
 
-    private long _lastErrorTicks = DateTime.MinValue.Ticks;
+    // 單調時鐘(毫秒),不受 NTP 校時或夏令時間影響;MinValue = 還沒有錯誤
+    private long _lastErrorTickMs = long.MinValue;
     private volatile bool _isHaNodeClientServerDown;
     private readonly ConcurrentDictionary<string, byte> _deadInstances = new();
 
@@ -23,13 +24,13 @@ public sealed class MonitorState
 
     public int DeadInstanceCount => _deadInstances.Count;
 
-    public void MarkError() => Interlocked.Exchange(ref _lastErrorTicks, DateTime.Now.Ticks);
+    public void MarkError() => Interlocked.Exchange(ref _lastErrorTickMs, Environment.TickCount64);
 
     public void MarkInstanceDead(string instanceId) => _deadInstances.TryAdd(instanceId, 1);
 
     public void MarkInstanceAlive(string instanceId) => _deadInstances.TryRemove(instanceId, out _);
 
-    public string GetStatusText(DateTime now)
+    public string GetStatusText()
     {
         if (_isHaNodeClientServerDown)
             return "HaNodeClient DOWN";
@@ -39,9 +40,10 @@ public sealed class MonitorState
         if (deadCount > 0)
             return $"CRITICAL ({deadCount} EA Offline)";
 
-        var lastError = new DateTime(Interlocked.Read(ref _lastErrorTicks));
+        long lastError = Interlocked.Read(ref _lastErrorTickMs);
 
-        if (now - lastError <= ErrorDisplayDuration)
+        if (lastError != long.MinValue &&
+            Environment.TickCount64 - lastError <= ErrorDisplayDuration.TotalMilliseconds)
             return "ERROR DETECTED";
 
         return "ALL OK";

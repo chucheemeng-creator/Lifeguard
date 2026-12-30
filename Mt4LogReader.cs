@@ -38,6 +38,9 @@ internal static class Mt4LogReader
     // Monitor MT4 log files for fatal error signatures
     // by Claude and ChatGPT
     internal const int ChunkSize = 64 * 1024;
+    // 啟動掃描最多回看多久:更早的 fatal 即使屬於目前這個 MT4 程序,
+    // MT4 也可能早就恢復正常;真的沒反應仍有 heartbeat 監控會處理
+    internal static readonly TimeSpan StartupScanWindow = TimeSpan.FromMinutes(5);
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
     internal static readonly string[] RawFatalSignatures =
@@ -59,14 +62,14 @@ internal static class Mt4LogReader
     /// <summary>
     /// 啟動定位。
     /// processStartLocal 有值(MT4 已在執行)且檔名是 YYYYMMDD.log 時:
-    ///   從檔頭讀,但只檢查「這個 MT4 程序啟動之後」寫出的行,
+    ///   從檔頭讀,但只檢查「這個 MT4 程序啟動之後」且在 StartupScanWindow 之內寫出的行,
     ///   這樣 Lifeguard 比 MT4 晚啟動(或在寬限期內)寫出的 fatal 也抓得到,舊程序留下的 fatal 不會被誤認。
     /// 否則維持原本行為:從檔尾開始(scanBytes = 0)。
     /// </summary>
     /// <param name="startupScan">true = 這次會掃描 MT4 啟動後的既有內容</param>
     /// <returns>true = 啟動定位完成（含目錄內確實沒有檔案）；false = 暫時性失敗，需重試</returns>
     internal static bool TryCreateStartupState(string dir, int scanBytes, DateTime? processStartLocal,
-        out TailState? state, out bool startupScan)
+        out TailState? state, out bool startupScan, DateTime? nowLocal = null)
     {
         state = null;
         startupScan = false;
@@ -81,14 +84,18 @@ internal static class Mt4LogReader
 
             if (processStartLocal is { } since && TryGetLogDate(file, out var fileDate) && fileDate >= since.Date)
             {
+                // 只檢查「MT4 啟動之後(往前留 2 秒,避免時間精度造成漏看)」且「最近 StartupScanWindow 之內」的行
+                var cutoff = since.AddSeconds(-2);
+                var oldest = (nowLocal ?? DateTime.Now) - StartupScanWindow;
+                if (oldest > cutoff) cutoff = oldest;
+
                 state = new TailState(file, created)
                 {
                     Position = 0,
-                    // 檔案日期晚於程序啟動日:整個檔案都是這個程序寫的,全部檢查
-                    // 同一天:只檢查啟動時間之後的行(往前留 2 秒,避免時間精度造成漏看)
-                    IgnoreLinesBefore = fileDate > since.Date
-                        ? (TimeSpan?)null
-                        : since.TimeOfDay > TimeSpan.FromSeconds(2) ? since.TimeOfDay - TimeSpan.FromSeconds(2) : TimeSpan.Zero
+                    // 檔案日期晚於下限:整個檔案都要檢查;早於下限:整個檔案都太舊
+                    IgnoreLinesBefore = fileDate > cutoff.Date ? (TimeSpan?)null
+                        : fileDate < cutoff.Date ? TimeSpan.MaxValue
+                        : cutoff.TimeOfDay
                 };
                 startupScan = true;
                 return true;
@@ -230,26 +237,15 @@ internal static class Mt4LogReader
         using var fs = await TryOpenAsync(st.Path, ct);
         if (fs is null) return false; // 檔案已消失或暫時打不開，下個週期再試
 
-        // 截斷 / 刪除重建偵測
+        // 截斷 / 刪除重建偵測。用已開啟的 handle 查建立時間:用路徑查的話,
+        // 開檔後檔案剛好被刪除重建,會把新檔的時間套到舊檔上,之後偵測不到重建
         DateTime created;
 
         try
         {
-            created = File.GetCreationTimeUtc(st.Path);
+            created = File.GetCreationTimeUtc(fs.SafeFileHandle);
         }
-        catch (FileNotFoundException)
-        {
-            return false;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return false;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
