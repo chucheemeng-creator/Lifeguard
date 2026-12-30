@@ -82,23 +82,25 @@ internal static class Mt4LogReader
                 FileShare.ReadWrite | FileShare.Delete);
             var created = File.GetCreationTimeUtc(fs.SafeFileHandle);
 
-            if (processStartLocal is { } since && TryGetLogDate(file, out var fileDate) && fileDate >= since.Date)
+            if (processStartLocal is { } since && TryGetLogDate(file, out var fileDate))
             {
                 // 只檢查「MT4 啟動之後(往前留 2 秒,避免時間精度造成漏看)」且「最近 StartupScanWindow 之內」的行
                 var cutoff = since.AddSeconds(-2);
                 var oldest = (nowLocal ?? DateTime.Now) - StartupScanWindow;
                 if (oldest > cutoff) cutoff = oldest;
 
-                state = new TailState(file, created)
+                // 整個檔案都比下限舊(例如跨午夜後今天的 log 還沒寫出):不必讀,走下面的檔尾定位
+                if (fileDate >= cutoff.Date)
                 {
-                    Position = 0,
-                    // 檔案日期晚於下限:整個檔案都要檢查;早於下限:整個檔案都太舊
-                    IgnoreLinesBefore = fileDate > cutoff.Date ? (TimeSpan?)null
-                        : fileDate < cutoff.Date ? TimeSpan.MaxValue
-                        : cutoff.TimeOfDay
-                };
-                startupScan = true;
-                return true;
+                    state = new TailState(file, created)
+                    {
+                        Position = 0,
+                        // 檔案日期晚於下限:整個檔案都要檢查
+                        IgnoreLinesBefore = fileDate > cutoff.Date ? (TimeSpan?)null : cutoff.TimeOfDay
+                    };
+                    startupScan = true;
+                    return true;
+                }
             }
 
             long length = fs.Length;
